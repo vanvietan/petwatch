@@ -97,6 +97,34 @@ The cert is self-signed, so both devices show a one-time "not private" warning �
 - Keep the Mac awake — the mDNS responder must stay alive for `annvv.local` to resolve.
 - Some office Wi-Fi enables **client isolation**, blocking device-to-device traffic even with a valid cert. Test at home first.
 
+## Remote viewing over Tailscale (anywhere, real cert)
+
+Tailscale puts every device on one private network (a *tailnet*), so the phone and the dashboard talk as if on the same LAN — from anywhere, no port forwarding, no STUN/TURN. It also issues a **real Let's Encrypt cert** for the machine's `*.ts.net` name, so there's no self-signed "not private" warning.
+
+One-time setup:
+
+1. Install + start Tailscale on the Mac (hub) and on every viewing device / phone, all signed into the **same tailnet**.
+
+   ```bash
+   tailscale up
+   ```
+
+2. In the Tailscale admin console enable **MagicDNS** and **HTTPS certificates** (DNS tab).
+
+3. Issue the cert and start the hub with it:
+
+   ```bash
+   npm run build
+   npm run ts:cert      # writes certs/ts.crt + certs/ts.key for this machine's *.ts.net name
+   npm run server:ts
+   ```
+
+4. Open `https://<machine>.<tailnet>.ts.net:8080/dashboard` from any device on the tailnet, make a QR, scan with the phone.
+
+Why this works with no code change: `pairingUrl` and WebSocket signaling inherit the page origin, so the QR and WSS automatically use the `.ts.net` host. The `.ts.net` name and cert are stable across networks — same setup works at home, office, or cellular.
+
+Renew the cert (Tailscale certs are short-lived) by re-running `npm run ts:cert` before expiry.
+
 ## Run — dev (two terminals, hot reload)
 
 ```bash
@@ -110,6 +138,5 @@ Open: `http://localhost:5173/dashboard`
 
 - Two-way audio.
 - Manual / event video clip recording.
-- Remote viewing from outside the home.
 - YOLO / Apple Vision pet detection and daily recap.
 - Cloud accounts and multi-tenant auth.

@@ -5,6 +5,8 @@
     "preview": "vite preview --host 0.0.0.0",
     "server": "GOMODCACHE=$PWD/.gomodcache GOCACHE=$PWD/.gocache go run -mod=mod ./cmd/petwatch",
     "server:tls": "PETWATCH_TLS_CERT=certs/cert.pem PETWATCH_TLS_KEY=certs/key.pem GOMODCACHE=$PWD/.gomodcache GOCACHE=$PWD/.gocache go run -mod=mod ./cmd/petwatch",
+    "ts:cert": "bash scripts/ts-cert.sh",
+    "server:ts": "PETWATCH_TLS_CERT=certs/ts.crt PETWATCH_TLS_KEY=certs/ts.key GOMODCACHE=$PWD/.gomodcache GOCACHE=$PWD/.gocache go run -mod=mod ./cmd/petwatch",
     "test": "GOMODCACHE=$PWD/.gomodcache GOCACHE=$PWD/.gocache go test -mod=mod ./cmd/petwatch"
   },
   "dependencies": {

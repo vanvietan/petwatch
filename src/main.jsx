@@ -347,6 +347,19 @@ function CameraApp() {
   const lastEventRef = useRef(0);
   const pcRef = useRef(null);
   const wsRef = useRef(null);
+  const wakeLockRef = useRef(null);
+
+  async function requestWakeLock() {
+    if (!('wakeLock' in navigator)) return;
+    try {
+      wakeLockRef.current = await navigator.wakeLock.request('screen');
+      wakeLockRef.current.addEventListener('release', () => {
+        wakeLockRef.current = null;
+      });
+    } catch {
+      // user denied, low battery, or unsupported — camera still runs while screen on
+    }
+  }
 
   async function startCamera() {
     if (!camera) return;
@@ -355,7 +368,22 @@ function CameraApp() {
     streamRef.current = stream;
     videoRef.current.srcObject = stream;
     setStatus('watching');
+    await requestWakeLock();
     connectSignaling(stream);
+  }
+
+  async function stopCamera() {
+    await wakeLockRef.current?.release().catch(() => {});
+    wakeLockRef.current = null;
+    wsRef.current?.close();
+    wsRef.current = null;
+    pcRef.current?.close();
+    pcRef.current = null;
+    streamRef.current?.getTracks().forEach((track) => track.stop());
+    streamRef.current = null;
+    if (videoRef.current) videoRef.current.srcObject = null;
+    lastFrameRef.current = null;
+    setStatus('idle');
   }
 
   function connectSignaling(stream) {
@@ -426,9 +454,18 @@ function CameraApp() {
     const heartbeatID = setInterval(heartbeat, 8000);
     const motionID = setInterval(detectMotion, 1200);
     heartbeat();
+    const onVisible = () => {
+      if (document.visibilityState === 'visible' && streamRef.current && !wakeLockRef.current) {
+        requestWakeLock();
+      }
+    };
+    document.addEventListener('visibilitychange', onVisible);
     return () => {
       clearInterval(heartbeatID);
       clearInterval(motionID);
+      document.removeEventListener('visibilitychange', onVisible);
+      wakeLockRef.current?.release().catch(() => {});
+      wakeLockRef.current = null;
       wsRef.current?.close();
       pcRef.current?.close();
       streamRef.current?.getTracks().forEach((track) => track.stop());
@@ -455,9 +492,13 @@ function CameraApp() {
       </header>
       <video ref={videoRef} autoPlay playsInline muted />
       <canvas ref={canvasRef} hidden />
-      {status !== 'watching' && (
+      {status !== 'watching' ? (
         <button className="primary cameraStart" onClick={startCamera}>
           <Camera size={18} /> Start PetWatch camera
+        </button>
+      ) : (
+        <button className="danger cameraStart" onClick={stopCamera}>
+          <Camera size={18} /> Stop camera
         </button>
       )}
     </main>
