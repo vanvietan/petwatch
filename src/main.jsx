@@ -12,6 +12,7 @@ import {
   QrCode,
   RefreshCw,
   Smartphone,
+  Trash2,
   Video,
   WifiOff,
 } from 'lucide-react';
@@ -70,6 +71,22 @@ function Dashboard() {
     }
   }
 
+  async function removeCamera(camera) {
+    if (!window.confirm(`Remove ${camera.name}? This deletes its events and snapshots.`)) return;
+    try {
+      const res = await fetch(`${API}/api/cameras/${camera.id}`, { method: 'DELETE' });
+      if (!res.ok && res.status !== 204) {
+        const body = await res.json().catch(() => ({}));
+        throw new Error(body.error || res.statusText);
+      }
+      setCameras((prev) => prev.filter((c) => c.id !== camera.id));
+      if (selectedId === camera.id) setSelectedId(null);
+      refresh();
+    } catch (err) {
+      setError(err.message);
+    }
+  }
+
   async function createPairingToken() {
     try {
       const token = await api('/api/pairing-tokens', { method: 'POST', body: '{}' });
@@ -108,17 +125,26 @@ function Dashboard() {
           <div className="cameraList">
             {cameras.length === 0 && <p className="muted">No phone camera paired yet.</p>}
             {cameras.map((camera) => (
-              <button
+              <div
                 key={camera.id}
                 className={`cameraRow ${selected?.id === camera.id ? 'active' : ''}`}
-                onClick={() => setSelectedId(camera.id)}
               >
-                <span className={camera.online ? 'status online' : 'status offline'} />
-                <span>
-                  <strong>{camera.name}</strong>
-                  <small>{camera.online ? 'Online' : 'Offline'} · last seen {formatTime(camera.lastSeen)}</small>
-                </span>
-              </button>
+                <button className="cameraRowSelect" onClick={() => setSelectedId(camera.id)}>
+                  <span className={camera.online ? 'status online' : 'status offline'} />
+                  <span>
+                    <strong>{camera.name}</strong>
+                    <small>{camera.online ? 'Online' : 'Offline'} · last seen {formatTime(camera.lastSeen)}</small>
+                  </span>
+                </button>
+                <button
+                  className="cameraRemove"
+                  title="Remove camera"
+                  aria-label={`Remove ${camera.name}`}
+                  onClick={() => removeCamera(camera)}
+                >
+                  <Trash2 size={16} />
+                </button>
+              </div>
             ))}
           </div>
 

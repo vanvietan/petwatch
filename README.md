@@ -65,14 +65,18 @@ For phone testing, open the dashboard from a LAN IP/hostname (same Wi-Fi), make 
 
 Browsers block `getUserMedia` (camera) on plain HTTP except `localhost`. To pair a real phone over LAN, serve the hub over HTTPS.
 
-1. Generate a self-signed cert covering your LAN IP (replace `172.16.10.45`):
+**Prefer the machine's mDNS hostname (e.g. `annvv.local`) over a raw IP.** The hostname follows the machine across networks; the LAN IP changes when you move between home and office, which breaks a cert (and QR) baked to a fixed IP. Find your hostname with `hostname` (macOS Bonjour broadcasts `*.local` automatically).
+
+1. Generate a self-signed cert. Use your hostname as the primary name, with IPs as fallback (replace `annvv.local` / `172.16.10.45`):
 
    ```bash
    mkdir -p certs && openssl req -x509 -newkey rsa:2048 -nodes \
      -keyout certs/key.pem -out certs/cert.pem -days 825 \
-     -subj "/CN=petwatch" \
-     -addext "subjectAltName=IP:172.16.10.45,IP:127.0.0.1,DNS:localhost"
+     -subj "/CN=annvv.local" \
+     -addext "subjectAltName=DNS:annvv.local,IP:172.16.10.45,IP:127.0.0.1,DNS:localhost"
    ```
+
+   If your home router assigns the Mac a fixed IP (DHCP reservation), add that IP to the SAN list too — then the cert stays valid whether you reach the hub by hostname or IP.
 
 2. Build + run with TLS:
 
@@ -80,10 +84,18 @@ Browsers block `getUserMedia` (camera) on plain HTTP except `localhost`. To pair
    npm run build && npm run server:tls
    ```
 
-3. On the computer open `https://172.16.10.45:8080/dashboard`, accept the self-signed cert warning, make a QR.
+3. On the computer open `https://annvv.local:8080/dashboard`, accept the self-signed cert warning, make a QR.
 4. On the phone scan it, accept the same cert warning. Camera now works (secure context).
 
+Because the cert and QR use the hostname, the same setup works at home and at the office with no regeneration — the LAN IP can change underneath it.
+
 The cert is self-signed, so both devices show a one-time "not private" warning — proceed past it. `pairingUrl` and WebSocket signaling inherit the page origin, so HTTPS → WSS automatically.
+
+**Requirements / gotchas:**
+
+- Phone and Mac must be on the **same Wi-Fi**. iOS resolves `*.local` natively; Android 12+ does too, older Android may not — fall back to a fixed IP there.
+- Keep the Mac awake — the mDNS responder must stay alive for `annvv.local` to resolve.
+- Some office Wi-Fi enables **client isolation**, blocking device-to-device traffic even with a valid cert. Test at home first.
 
 ## Run — dev (two terminals, hot reload)
 

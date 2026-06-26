@@ -135,6 +135,7 @@ func (a *app) routes(mux *http.ServeMux) {
 	mux.HandleFunc("POST /api/pairing-tokens", a.handleCreatePairingToken)
 	mux.HandleFunc("POST /api/cameras/pair", a.handlePairCamera)
 	mux.HandleFunc("GET /api/cameras", a.handleListCameras)
+	mux.HandleFunc("DELETE /api/cameras/{id}", a.handleDeleteCamera)
 	mux.HandleFunc("POST /api/cameras/{id}/heartbeat", a.handleHeartbeat)
 	mux.HandleFunc("POST /api/cameras/{id}/events", a.handleCreateEvent)
 	mux.HandleFunc("GET /api/events", a.handleListEvents)
@@ -242,6 +243,64 @@ func (a *app) handleListCameras(w http.ResponseWriter, r *http.Request) {
 		cameras = append(cameras, c)
 	}
 	writeJSON(w, cameras, http.StatusOK)
+}
+
+func (a *app) handleDeleteCamera(w http.ResponseWriter, r *http.Request) {
+	id, ok := parseID(w, r)
+	if !ok {
+		return
+	}
+
+	// Collect snapshot files before deleting rows so we can clean disk after commit.
+	rows, err := a.db.QueryContext(r.Context(), `SELECT path FROM snapshots WHERE camera_id = ?`, id)
+	if err != nil {
+		writeError(w, err, http.StatusInternalServerError)
+		return
+	}
+	var paths []string
+	for rows.Next() {
+		var p string
+		if err := rows.Scan(&p); err != nil {
+			rows.Close()
+			writeError(w, err, http.StatusInternalServerError)
+			return
+		}
+		paths = append(paths, p)
+	}
+	rows.Close()
+
+	tx, err := a.db.BeginTx(r.Context(), nil)
+	if err != nil {
+		writeError(w, err, http.StatusInternalServerError)
+		return
+	}
+	defer tx.Rollback()
+	if _, err := tx.ExecContext(r.Context(), `DELETE FROM events WHERE camera_id = ?`, id); err != nil {
+		writeError(w, err, http.StatusInternalServerError)
+		return
+	}
+	if _, err := tx.ExecContext(r.Context(), `DELETE FROM snapshots WHERE camera_id = ?`, id); err != nil {
+		writeError(w, err, http.StatusInternalServerError)
+		return
+	}
+	res, err := tx.ExecContext(r.Context(), `DELETE FROM cameras WHERE id = ?`, id)
+	if err != nil {
+		writeError(w, err, http.StatusInternalServerError)
+		return
+	}
+	if n, _ := res.RowsAffected(); n == 0 {
+		http.NotFound(w, r)
+		return
+	}
+	if err := tx.Commit(); err != nil {
+		writeError(w, err, http.StatusInternalServerError)
+		return
+	}
+
+	for _, p := range paths {
+		_ = os.Remove(filepath.Join(a.dataDir, p))
+	}
+	w.WriteHeader(http.StatusNoContent)
 }
 
 func (a *app) handleHeartbeat(w http.ResponseWriter, r *http.Request) {

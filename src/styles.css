@@ -136,14 +136,41 @@ h1 {
 
 .cameraRow {
   width: 100%;
+  display: flex;
+  align-items: stretch;
+  background: #f7f9fc;
+  border: 1px solid transparent;
+  border-radius: 8px;
+}
+
+.cameraRowSelect {
+  flex: 1;
+  min-width: 0;
   display: grid;
   grid-template-columns: 10px minmax(0, 1fr);
   gap: 10px;
   text-align: left;
-  background: #f7f9fc;
-  border: 1px solid transparent;
+  background: transparent;
+  border: none;
   border-radius: 8px;
   padding: 12px;
+  cursor: pointer;
+}
+
+.cameraRemove {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0 12px;
+  background: transparent;
+  border: none;
+  border-radius: 8px;
+  color: #b23b3b;
+  cursor: pointer;
+}
+
+.cameraRemove:hover {
+  background: #f6e3e3;
 }
 
 .cameraRow.active {
