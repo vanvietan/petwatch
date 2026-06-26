@@ -45,6 +45,7 @@ The Go hub serves the built frontend (`dist/`) at `/`, so in production one proc
 | Var | Default | Use |
 |-----|---------|-----|
 | `PETWATCH_DATA_DIR` | `data` | SQLite + snapshot storage dir |
+| `PETWATCH_RETENTION_DAYS` | `14` | Days to keep events/snapshots; older pruned hourly. `0` = keep forever |
 | `PETWATCH_ADDR` | `:8080` | listen address |
 | `PETWATCH_TLS_CERT` | _(off)_ | TLS cert path; set with key to serve HTTPS |
 | `PETWATCH_TLS_KEY` | _(off)_ | TLS key path |

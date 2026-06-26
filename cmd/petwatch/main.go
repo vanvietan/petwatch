@@ -25,9 +25,11 @@ import (
 )
 
 const (
-	defaultAddr      = ":8080"
-	pairingTokenTTL  = 10 * time.Minute
-	cameraOfflineTTL = 20 * time.Second
+	defaultAddr          = ":8080"
+	pairingTokenTTL      = 10 * time.Minute
+	cameraOfflineTTL     = 20 * time.Second
+	defaultRetentionDays = 14
+	janitorInterval      = 1 * time.Hour
 )
 
 type app struct {
@@ -80,6 +82,9 @@ func main() {
 		log.Fatal(err)
 	}
 
+	retention := time.Duration(getenvInt("PETWATCH_RETENTION_DAYS", defaultRetentionDays)) * 24 * time.Hour
+	go a.runJanitor(ctx, retention)
+
 	mux := http.NewServeMux()
 	a.routes(mux)
 
@@ -129,6 +134,72 @@ CREATE TABLE IF NOT EXISTS events (
 );
 `)
 	return err
+}
+
+// runJanitor periodically purges expired pairing tokens and snapshots/events
+// older than the retention window, keeping disk + DB bounded.
+func (a *app) runJanitor(ctx context.Context, retention time.Duration) {
+	a.purge(ctx, retention)
+	ticker := time.NewTicker(janitorInterval)
+	defer ticker.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-ticker.C:
+			a.purge(ctx, retention)
+		}
+	}
+}
+
+func (a *app) purge(ctx context.Context, retention time.Duration) {
+	if err := a.purgePairingTokens(ctx); err != nil {
+		log.Printf("janitor: purge pairing tokens: %v", err)
+	}
+	if retention > 0 {
+		if err := a.purgeOldSnapshots(ctx, retention); err != nil {
+			log.Printf("janitor: purge snapshots: %v", err)
+		}
+	}
+}
+
+// purgePairingTokens drops one-time tokens that are already used or expired.
+func (a *app) purgePairingTokens(ctx context.Context) error {
+	now := time.Now().UTC().Format(time.RFC3339)
+	_, err := a.db.ExecContext(ctx, `DELETE FROM pairing_tokens WHERE used_at IS NOT NULL OR expires_at < ?`, now)
+	return err
+}
+
+// purgeOldSnapshots deletes events and snapshot rows (and their files on disk)
+// older than the retention cutoff.
+func (a *app) purgeOldSnapshots(ctx context.Context, retention time.Duration) error {
+	cutoff := time.Now().UTC().Add(-retention).Format(time.RFC3339)
+
+	rows, err := a.db.QueryContext(ctx, `SELECT path FROM snapshots WHERE created_at < ?`, cutoff)
+	if err != nil {
+		return err
+	}
+	var paths []string
+	for rows.Next() {
+		var p string
+		if err := rows.Scan(&p); err != nil {
+			rows.Close()
+			return err
+		}
+		paths = append(paths, p)
+	}
+	rows.Close()
+
+	if _, err := a.db.ExecContext(ctx, `DELETE FROM events WHERE created_at < ?`, cutoff); err != nil {
+		return err
+	}
+	if _, err := a.db.ExecContext(ctx, `DELETE FROM snapshots WHERE created_at < ?`, cutoff); err != nil {
+		return err
+	}
+	for _, p := range paths {
+		_ = os.Remove(filepath.Join(a.dataDir, p))
+	}
+	return nil
 }
 
 func (a *app) routes(mux *http.ServeMux) {
@@ -514,6 +585,15 @@ func randomToken() string {
 func getenv(key, fallback string) string {
 	if v := os.Getenv(key); v != "" {
 		return v
+	}
+	return fallback
+}
+
+func getenvInt(key string, fallback int) int {
+	if v := os.Getenv(key); v != "" {
+		if n, err := strconv.Atoi(v); err == nil {
+			return n
+		}
 	}
 	return fallback
 }
