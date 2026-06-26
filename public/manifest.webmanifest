@@ -1,0 +1,9 @@
+{
+  "name": "PetWatch",
+  "short_name": "PetWatch",
+  "start_url": "/camera",
+  "display": "standalone",
+  "background_color": "#f8fafc",
+  "theme_color": "#111827",
+  "icons": []
+}
