@@ -364,7 +364,15 @@ function CameraApp() {
   async function startCamera() {
     if (!camera) return;
     setStatus('starting');
-    const stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' }, audio: false });
+    const stream = await navigator.mediaDevices.getUserMedia({
+      video: {
+        facingMode: 'environment',
+        width: { ideal: 1920 },
+        height: { ideal: 1080 },
+        frameRate: { ideal: 30 },
+      },
+      audio: false,
+    });
     streamRef.current = stream;
     videoRef.current.srcObject = stream;
     setStatus('watching');
@@ -395,7 +403,16 @@ function CameraApp() {
         pcRef.current?.close();
         const pc = new RTCPeerConnection({ iceServers: [] });
         pcRef.current = pc;
-        stream.getTracks().forEach((track) => pc.addTrack(track, stream));
+        stream.getTracks().forEach((track) => {
+          const sender = pc.addTrack(track, stream);
+          if (track.kind === 'video') {
+            const params = sender.getParameters();
+            if (!params.encodings || params.encodings.length === 0) params.encodings = [{}];
+            params.encodings[0].maxBitrate = 4_000_000;
+            params.encodings[0].maxFramerate = 30;
+            sender.setParameters(params).catch(() => {});
+          }
+        });
         pc.onicecandidate = (iceEvent) => {
           if (iceEvent.candidate) ws.send(JSON.stringify({ type: 'ice-candidate', payload: iceEvent.candidate }));
         };
